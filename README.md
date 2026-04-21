@@ -1,6 +1,6 @@
 # Harnessing Collective Intelligence
 
-**Repository description.** Local retrieval-augmented generation (**RAG**) that merges **TXT**, **Markdown**, and **PDF** corpora into combined **FAISS** vector indexes, queries them with **LangChain** and **Ollama** (embeddings via **Hugging Face**), and optionally runs a **feedback loop** so model outputs enrich later retrieval. **NeuroChat** (`neurochat.py`) is a **Streamlit** chat UI with YAML-driven **prompt guard** and configurable feedback ingest; **`dream_launch.py`** adds an optional creative “dream” path over a separate corpus. Ships with **Docker Compose** and **Helm** / **Argo CD** examples under **`deploy/`**.
+**Repository description.** Local retrieval-augmented generation (**RAG**) that merges **TXT**, **Markdown**, and **PDF** corpora into combined **FAISS** vector indexes, queries them with **LangChain** and **Ollama** (embeddings via **Hugging Face**), and optionally runs a **feedback loop** so model outputs enrich later retrieval. **NeuroChat** (`neurochat.py`) is a **Streamlit** chat UI with YAML-driven **prompt guard** and configurable feedback ingest; **`dream_launch.py`** adds an optional creative “dream” path over a separate corpus. Ships with **Docker Compose** for local container runs.
 
 ## Architecture
 
@@ -105,7 +105,7 @@ docker compose up
 
 ### NeuroChat (Streamlit UI)
 
-**NeuroChat** (`neurochat.py`) is the web UI for **Harnessing Collective Intelligence**. It chats against the same **LangChain** + **FAISS** retrieval stack as the CLI, answers with your chosen **Ollama** model, supports configurable prompt safety via **`policies.yaml`**, and—when the **feedback loop** is enabled—summarizes exchanges and updates the **FAISS**-backed vector indexes so later sessions can retrieve prior Q&A and retrieval improves over time. Run with **Streamlit** locally or beside Ollama in **Docker** / **Kubernetes** (see **`deploy/`**).
+**NeuroChat** (`neurochat.py`) is the web UI for **Harnessing Collective Intelligence**. It chats against the same **LangChain** + **FAISS** retrieval stack as the CLI, answers with your chosen **Ollama** model, supports configurable prompt safety via **`policies.yaml`**, and—when the **feedback loop** is enabled—summarizes exchanges and updates the **FAISS**-backed vector indexes so later sessions can retrieve prior Q&A and retrieval improves over time. Run with **Streamlit** locally or beside Ollama in **Docker**.
 
 ```bash
 cd /path/to/project
@@ -122,10 +122,6 @@ docker compose up -d neurochat
 Open **http://localhost:8501**. Use the sidebar **Ollama model** field or set **`NEUROCHAT_MODEL`** in the environment. The **Max output tokens** slider (default **672**, up to **4096**) sets Ollama `num_predict` for that session. The **`NEUROCHAT_NUM_PREDICT`** environment variable applies to the CLI (`collecitve-intelligence-6.py`) when not passing a slider.
 
 **Prompt guard:** The sidebar **Prompt guard** toggle turns checks on or off for the current session. The **first-load default** for that toggle comes from **`neurochat_prompt_guard_enabled`** in **`policies.yaml`** (if the file is missing or the key is absent, the default is off). Checks use the vendored **`llm_prompt_guard`** stack. Set **`NEUROCHAT_PROMPT_GUARD=0`** to force-disable regardless of the toggle. Use **`NEUROCHAT_PROMPT_GUARD_CONFIG`** for an absolute path to the YAML file.
-
-### Kubernetes / Argo CD
-
-Helm chart (Ollama + NeuroChat, PVC, optional Ingress and HF token) and an example Argo CD `Application` live under **`deploy/`**. See **`deploy/README.md`** for building images, `helm upgrade --install`, and registering the app in Argo CD.
 
 ---
 
@@ -210,13 +206,6 @@ No extra TCP client or secondary port is required; the script runs the dream loo
 
 ---
 
-## Corpus scripts (optional maintenance)
-
-- **`scripts/convert_fiat_to_btc.py`** — Replaces **`$…`** amounts in the `vectorDataOne`–`vectorDataFour` text files with **approximate bitcoin** values (`≈… BTC`). Uses fixed reference constants in the script: **`BTC_USD`** (USD per 1 BTC) and **`CAD_USD`** (USD per 1 CAD). Amounts written as **`$… CAD`** are treated as Canadian dollars. Edit those constants if you need a different snapshot; **do not re-run** on text that is already in BTC unless you restore the original files from git.
-- **`scripts/anonymize_vector_data.py`** — Earlier one-shot pass for redactions and related corpus edits (see script docstring). Running it again can re-scale values; prefer a clean checkout if you need to re-apply.
-
----
-
 ## Cleanup
 
 To remove regenerated FAISS index directories and saved run outputs:
@@ -227,16 +216,6 @@ chmod +x clean-up.sh   # once, if needed
 ```
 
 This deletes `vectorData*_index/`, `merged_vectorData_index/`, `vectorDataThree/result_*`, and `vectorDataFour/dream_*`.
-
----
-
-## Troubleshooting
-
-- **`Port 11434 is not open`** — Start Ollama; ensure nothing else blocks that port.  
-- **`Could not import sentence_transformers`** — Run `pip install -r requirements.txt` inside the same venv.  
-- **First run is slow / large download** — Normal: Hugging Face embedding model and possibly PyTorch.  
-- **macOS `NotOpenSSLWarning` (urllib3 / LibreSSL)** — Often harmless; upgrading Python or OpenSSL can clear it.  
-- **Out of memory** — Use a smaller Ollama model or close other apps; embedding uses CPU RAM.
 
 ---
 
