@@ -1,0 +1,6 @@
+# https://helm.sh/docs/chart_best_practices/helm/
+.DS_Store
+*.swp
+*.bak
+*.tmp
+*~

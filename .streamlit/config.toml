@@ -1,0 +1,5 @@
+# Avoid walking installed packages (e.g. Hugging Face `transformers`) for reload paths:
+# that can lazy-import optional vision modules that need `torchvision`, which we do
+# not ship in the slim NeuroChat image.
+[server]
+fileWatcherType = "none"

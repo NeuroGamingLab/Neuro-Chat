@@ -1,0 +1,43 @@
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# vectorDataOne: ignore document drops; keep readme.txt tracked
+vectorDataOne/**/*.pdf
+vectorDataOne/**/*.docx
+vectorDataOne/**/*.txt
+!vectorDataOne/readme.txt
+
+# FAISS / merged indexes (regenerated on run)
+*_index/
+merged_vectorData_index/
+
+# Generated run outputs (optional; remove these lines to track results)
+vectorDataThree/result_*.txt
+vectorDataThree/.feedback_fingerprints.json
+vectorDataFour/dream_*.txt
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Hugging Face / torch cache (if ever created in-project)
+.cache/
+
+docs/
+

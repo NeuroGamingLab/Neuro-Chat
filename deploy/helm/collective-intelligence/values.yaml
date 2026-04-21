@@ -1,0 +1,104 @@
+# Default values — override per environment (e.g. values-prod.yaml) or via Argo CD parameters.
+
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  imagePullSecrets: []
+
+# --- Ollama (LLM server; enable persistence for durable model cache across restarts) ---
+ollama:
+  enabled: true
+  # Must match docker/ollama-entrypoint.sh pull + healthcheck
+  model:
+    name: "gemma2:2b"
+  # Build/push: docker build -f docker/Dockerfile.ollama -t aiengineeringlab/harness-ollama:latest .
+  image:
+    repository: aiengineeringlab/harness-ollama
+    tag: 0727c7cd0b5ffa1af2a38a22ee78e76a7d2f72d3
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 11434
+  resources:
+    limits:
+      memory: 16Gi
+      cpu: "4"
+    requests:
+      memory: 8Gi
+      cpu: "2"
+  persistence:
+    enabled: false
+    storageClass: gp3
+    accessModes:
+      - ReadWriteOnce
+    size: 50Gi
+    mountPath: /root/.ollama
+  # Probes: first model pull can take many minutes
+  startupProbe:
+    tcpSocket:
+      port: 11434
+    periodSeconds: 10
+    failureThreshold: 90
+    timeoutSeconds: 5
+  livenessProbe:
+    tcpSocket:
+      port: 11434
+    initialDelaySeconds: 30
+    periodSeconds: 30
+    timeoutSeconds: 5
+  # readinessProbe exec is set in deployment template (uses ollama.model.name)
+
+# --- NeuroChat (Streamlit UI) ---
+neurochat:
+  enabled: true
+  # Build from repo Dockerfile (app image with vectorData baked in)
+  image:
+    repository: aiengineeringlab/harness-neurochat
+    tag: 0727c7cd0b5ffa1af2a38a22ee78e76a7d2f72d3
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8501
+  streamlitPort: 8501
+  model:
+    default: "gemma2:2b"
+  resources:
+    limits:
+      memory: 8Gi
+      cpu: "2"
+    requests:
+      memory: 2Gi
+      cpu: "500m"
+  livenessProbe:
+    httpGet:
+      path: /_stcore/health
+      port: http
+    initialDelaySeconds: 60
+    periodSeconds: 20
+    timeoutSeconds: 5
+  readinessProbe:
+    httpGet:
+      path: /_stcore/health
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 5
+
+# Optional Hugging Face token (rate limits; private models)
+secrets:
+  create: false
+  hfToken: ""
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  # host: neurochat.example.com
+  host: ""
+  tls: false
+  # existing TLS secret name if tls: true
+  tlsSecretName: ""
+
+# Extra env for NeuroChat (list of {name, value})
+neurochatExtraEnv: []

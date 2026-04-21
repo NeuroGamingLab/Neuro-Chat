@@ -1,0 +1,12 @@
+.venv
+venv
+__pycache__
+.git
+*.pyc
+.DS_Store
+*_index
+merged_vectorData_index
+vectorDataThree/result_*.txt
+vectorDataFour/dream_*.txt
+.pytest_cache
+.cache

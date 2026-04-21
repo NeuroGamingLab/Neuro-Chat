@@ -1,0 +1,15 @@
+1. NeuroChat (Streamlit):
+{{- if and .Values.ingress.enabled .Values.ingress.host }}
+   URL: http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}/
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "collective-intelligence.neurochat.fullname" . }} {{ .Values.neurochat.service.port }}:{{ .Values.neurochat.service.port }}
+   Then open: http://127.0.0.1:{{ .Values.neurochat.service.port }}/
+{{- end }}
+
+2. Ollama is internal only: {{ include "collective-intelligence.ollamaHost" . }}
+
+3. Build and push images before sync (see deploy/README.md):
+   - {{ .Values.ollama.image.repository }}:{{ .Values.ollama.image.tag }}  (Dockerfile.ollama)
+   - {{ .Values.neurochat.image.repository }}:{{ .Values.neurochat.image.tag }}  (Dockerfile app)
+
+4. First boot: Ollama PVC may download {{ .Values.ollama.model.name }} — allow several minutes before NeuroChat answers succeed.

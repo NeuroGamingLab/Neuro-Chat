@@ -1,0 +1,88 @@
+{{- if .Values.neurochat.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "collective-intelligence.neurochat.fullname" . }}
+  labels:
+    {{- include "collective-intelligence.labels" . | nindent 4 }}
+    app.kubernetes.io/component: neurochat
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: neurochat
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: neurochat
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.ollama.enabled }}
+      initContainers:
+        - name: wait-ollama
+          image: curlimages/curl:8.5.0
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -e
+              echo "Waiting for Ollama at {{ include "collective-intelligence.ollama.fullname" . }}:{{ .Values.ollama.service.port }}..."
+              until curl -sf "http://{{ include "collective-intelligence.ollama.fullname" . }}:{{ .Values.ollama.service.port }}/api/tags" >/dev/null; do
+                sleep 3
+              done
+              echo "Ollama API is up."
+      {{- end }}
+      containers:
+        - name: neurochat
+          image: "{{ .Values.neurochat.image.repository }}:{{ .Values.neurochat.image.tag }}"
+          imagePullPolicy: {{ .Values.neurochat.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.neurochat.streamlitPort }}
+              protocol: TCP
+          env:
+            - name: OLLAMA_HOST
+              value: {{ include "collective-intelligence.ollamaHost" . | quote }}
+            - name: NEUROCHAT_MODEL
+              value: {{ .Values.neurochat.model.default | quote }}
+            # Prevents Streamlit from importing the whole transformers tree for reload watching
+            # (avoids ModuleNotFoundError: torchvision via optional ZoeDepth stubs).
+            - name: STREAMLIT_SERVER_FILE_WATCHER_TYPE
+              value: "none"
+            {{- if and .Values.secrets.create .Values.secrets.hfToken }}
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "collective-intelligence.fullname" . }}-hf
+                  key: HF_TOKEN
+            {{- end }}
+            {{- range .Values.neurochatExtraEnv }}
+            - name: {{ .name | quote }}
+              value: {{ .value | quote }}
+            {{- end }}
+          command:
+            - streamlit
+            - run
+            - neurochat.py
+            - --server.address
+            - "0.0.0.0"
+            - --server.port
+            - "{{ .Values.neurochat.streamlitPort }}"
+            - --server.headless
+            - "true"
+          resources:
+            {{- toYaml .Values.neurochat.resources | nindent 12 }}
+          {{- with .Values.neurochat.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.neurochat.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

@@ -1,0 +1,61 @@
+# Ollama + Harnessing Collective Intelligence app.
+# First start downloads gemma2:2b into the ollama volume (first pull may take a few minutes).
+services:
+  ollama:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list 2>/dev/null | grep -q 'gemma2:2b' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 120
+      start_period: 300s
+
+  harness:
+    build: .
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    volumes:
+      - ./:/app
+    working_dir: /app
+    stdin_open: true
+    tty: true
+    command: ["python", "collecitve-intelligence-6.py", "gemma2:2b"]
+
+  neurochat:
+    build: .
+    depends_on:
+      ollama:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      # See .streamlit/config.toml — avoid transformers optional-import errors (torchvision).
+      STREAMLIT_SERVER_FILE_WATCHER_TYPE: "none"
+    volumes:
+      - ./:/app
+    working_dir: /app
+    command:
+      [
+        "streamlit",
+        "run",
+        "neurochat.py",
+        "--server.address",
+        "0.0.0.0",
+        "--server.port",
+        "8501",
+        "--server.headless",
+        "true",
+      ]
+
+volumes:
+  ollama:

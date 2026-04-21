@@ -1,0 +1,11 @@
+pdfplumber
+langchain
+langchain_core
+langchain_classic
+langchain_huggingface
+langchain_community
+langchain_text_splitters
+sentence-transformers
+faiss-cpu
+streamlit>=1.33.0
+pyyaml>=6.0.0

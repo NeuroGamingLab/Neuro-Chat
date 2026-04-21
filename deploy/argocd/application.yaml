@@ -1,0 +1,39 @@
+# Example Argo CD Application — copy to your GitOps repo or apply after editing placeholders.
+# Apply: kubectl apply -n argocd -f application.yaml
+#
+# Set: spec.source.repoURL, spec.source.targetRevision, spec.destination.namespace
+# Set: Helm image repositories in values or use Argo CD parameters.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: collective-intelligence
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ai-engineering-lab/Harnessing-Collective-Intelligence.git
+    targetRevision: feature/ai-driven-soc-automation
+    path: deploy/helm/collective-intelligence
+    helm:
+      releaseName: neurochat
+      valueFiles:
+        - values.yaml
+      # Optional: override images without committing
+      # parameters:
+      #   - name: neurochat.image.repository
+      #     value: registry.example.com/harness-neurochat
+      #   - name: neurochat.image.tag
+      #     value: "1.0.0"
+      #   - name: ollama.image.repository
+      #     value: registry.example.com/harness-ollama
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: collective-intelligence
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

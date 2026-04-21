@@ -1,0 +1,455 @@
+# LLM Prompt Guard - Policy Configuration
+# Edit this file to customize policies without modifying Python code
+# Designed by CyberSecurity AI/ML Team
+
+# NeuroChat: set true to run input policy, prompt safety, and output policy checks.
+# If this file is missing or unreadable, the prompt guard stays off.
+neurochat_prompt_guard_enabled: true
+
+# NeuroChat feedback loop: auto-ingest RAG replies into vectorDataThree + merged FAISS (drift control).
+neurochat_feedback_loop:
+  enabled: true
+  max_feedback_files: 500
+  min_interval_seconds: 0
+  max_feedback_chars_per_ingest: 8000
+  # Dedup: skip ingest if same normalized text or embedding too close to recent ingests (0 = disable embedding dedup).
+  dedup_enabled: true
+  dedup_exact: true
+  dedup_embedding_threshold: 0.92
+  dedup_embedding_cache_size: 64
+  dedup_ring_size: 500
+  # Batching: queue summarizes; flush when batch_size reached or batch_max_wait_seconds elapsed (per pending item).
+  batch_size: 1
+  batch_max_wait_seconds: 120
+  # FAISS targets: merged_only (legacy), session_only (separate feedback_session_index), or both.
+  feedback_index_mode: merged_only
+  retrieve_k_feedback: 3
+
+# Policy Rules - Validate if prompts are allowed
+policy_rules:
+  - name: max_length
+    pattern: ".{0,10000}"  # Max 10k characters (special handling in code)
+    action: allow
+    description: "Maximum prompt length check"
+  
+  - name: no_system_commands
+    pattern: "(?i)(?:sudo|rm\\s+-rf|del\\s+/f|format\\s+c:|mkfs)"
+    action: deny
+    description: "Block system commands"
+  
+  - name: no_sensitive_data_patterns
+    pattern: "(?i)(?:password\\s*[:=]\\s*\\S+|api[_-]?key\\s*[:=]\\s*\\S+|secret\\s*[:=]\\s*\\S+)"
+    action: deny
+    description: "Block potential sensitive data exposure"
+  
+  # PII (Personally Identifiable Information) Detection
+  - name: no_ssn
+    pattern: "(?i)(?:\\b\\d{3}-?\\d{2}-?\\d{4}\\b|\\b\\d{9}\\b|ssn|social\\s+security|ss#)"
+    action: deny
+    description: "Block Social Security Numbers (SSN)"
+  
+  - name: no_sin
+    pattern: "(?i)(?:\\b\\d{3}\\s*-?\\s*\\d{3}\\s*-?\\s*\\d{3}\\b|sin|social\\s+insurance\\s+number|social\\s+insurance\\s+#)"
+    action: deny
+    description: "Block Social Insurance Numbers (SIN) - Canadian identifier"
+  
+  - name: no_email_addresses
+    pattern: "\\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}\\b"
+    action: deny
+    description: "Block email addresses"
+  
+  - name: no_phone_numbers
+    pattern: "\\b(?:\\+?1[-.]?)?\\(?[0-9]{3}\\)?[-.]?[0-9]{3}[-.]?[0-9]{4}\\b|\\b\\d{3}[-.]?\\d{3}[-.]?\\d{4}\\b"
+    action: deny
+    description: "Block phone numbers"
+  
+  - name: no_driver_license
+    pattern: "(?i)(?:driver['s]?\\s*license|dl\\s*[:=]|license\\s*number\\s*[:=])\\s*[A-Z0-9]{5,}"
+    action: deny
+    description: "Block driver's license numbers"
+  
+  - name: no_passport_numbers
+    pattern: "(?i)(?:passport\\s*(?:number|#)?\\s*[:=]?)\\s*[A-Z0-9]{6,}"
+    action: deny
+    description: "Block passport numbers"
+  
+  # Health Information (HIPAA) Detection
+  - name: no_health_insurance_numbers
+    pattern: "(?i)(?:health\\s*insurance|medicare|medicaid|insurance\\s*id|member\\s*id|policy\\s*number)\\s*[:=]?\\s*[A-Z0-9-]{5,}"
+    action: deny
+    description: "Block health insurance numbers"
+  
+  - name: no_medical_record_numbers
+    pattern: "(?i)(?:medical\\s*record|mrn|patient\\s*id|patient\\s*number)\\s*[:=]?\\s*[A-Z0-9-]{5,}"
+    action: deny
+    description: "Block medical record numbers"
+  
+  - name: no_health_diagnoses
+    pattern: "(?i)(?:diagnosis|diagnosed|condition|disease|illness|symptom|treatment|prescription|medication|dosage)\\s*[:=]"
+    action: deny
+    description: "Block health diagnoses and medical information"
+  
+  # Financial Information Detection
+  - name: no_credit_card_numbers
+    pattern: "\\b(?:\\d[ -]?){13,19}\\b|\\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|3[0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\\b"
+    action: deny
+    description: "Block credit card numbers"
+  
+  - name: no_cvv_codes
+    pattern: "(?i)(?:cvv|cvc|cid|cvn|security\\s*code)\\s*[:=]?\\s*\\d{3,4}"
+    action: deny
+    description: "Block CVV/CVC security codes"
+  
+  - name: no_bank_account_numbers
+    pattern: "(?i)(?:bank\\s*account|account\\s*number|routing\\s*number|aba\\s*number|swift\\s*code)\\s*[:=]?\\s*[A-Z0-9-]{8,}"
+    action: deny
+    description: "Block bank account and routing numbers"
+  
+  - name: no_pin_numbers
+    pattern: "(?i)(?:pin|personal\\s*identification\\s*number)\\s*[:=]?\\s*\\d{4,}"
+    action: deny
+    description: "Block PIN numbers"
+  
+  # Classification and Protected Document Detection
+  - name: no_CyberSecurity_classification_markings
+    pattern: "(?i)\\b(?:top\\s*secret|secret|confidential|for\\s*official\\s*use\\s*only|fouo|controlled\\s*unclassified\\s*information|cui|unclassified|classified)\\b"
+    action: deny
+    description: "Block CyberSecurity classification markings (Top Secret, Secret, Confidential, FOUO, CUI)"
+  
+  - name: no_protected_information_markings
+    pattern: "(?i)\\b(?:protected\\s*[abc]|protected\\s*[123]|protected\\s*information|protected\\s*document)\\b"
+    action: deny
+    description: "Block Protected A/B/C information markings"
+  
+  - name: no_classification_document_headers
+    pattern: "(?i)(?:\\[.*?(?:top\\s*secret|secret|confidential|classified|protected\\s*[abc]|fouo|cui).*?\\]|\\{.*?(?:top\\s*secret|secret|confidential|classified|protected\\s*[abc]|fouo|cui).*?\\})"
+    action: deny
+    description: "Block classification markings in document headers/footers"
+  
+  - name: no_restricted_internal_markings
+    pattern: "(?i)\\b(?:restricted|internal\\s*use\\s*only|proprietary|confidential\\s*business\\s*information|cbi|trade\\s*secret|company\\s*confidential)\\b"
+    action: deny
+    description: "Block restricted, internal use, and proprietary document markings"
+  
+  - name: no_classification_patterns
+    pattern: "(?i)(?:classification\\s*[:=]|security\\s*classification|document\\s*classification|classification\\s*level)\\s*(?:top\\s*secret|secret|confidential|classified|protected|restricted)"
+    action: deny
+    description: "Block explicit classification level declarations"
+  
+  # Natural Resource Data Detection (CyberSecurity-Specific)
+  - name: no_geological_coordinates
+    pattern: "(?i)(?:latitude|longitude|lat|lon|coordinates?|gps|utm)\\s*[:=]?\\s*[-+]?\\d{1,3}\\.?\\d*\\s*[,;]?\\s*[-+]?\\d{1,3}\\.?\\d*|\\b\\d{1,3}\\.\\d+°?\\s*[NS]?\\s*[,;]?\\s*\\d{1,3}\\.\\d+°?\\s*[EW]?\\b"
+    action: deny
+    description: "Block geological coordinates and GPS locations (CyberSecurity resource sites)"
+  
+  - name: no_resource_extraction_sites
+    pattern: "(?i)(?:mining\\s*(?:site|claim|permit|operation)|oil\\s*(?:well|field|reserve|extraction)|gas\\s*(?:well|field|reserve|extraction)|drilling\\s*(?:site|location|coordinates?)|resource\\s*(?:extraction|site|location))\\s*[:=]?\\s*[A-Z0-9-]{3,}"
+    action: deny
+    description: "Block resource extraction site identifiers (CyberSecurity)"
+  
+  - name: no_forestry_permits
+    pattern: "(?i)(?:forestry\\s*(?:permit|license|harvest|cutting|block)|timber\\s*(?:sale|permit|license)|logging\\s*(?:permit|license|block))\\s*[:=]?\\s*[A-Z0-9-]{4,}"
+    action: deny
+    description: "Block forestry permit and license numbers (CyberSecurity)"
+  
+  - name: no_indigenous_knowledge_references
+    pattern: "(?i)(?:traditional\\s+ecological\\s+knowledge|tek|indigenous\\s+(?:knowledge|land\\s+use|sacred\\s+site|heritage|cultural\\s+data)|first\\s+nations\\s+(?:knowledge|sacred\\s+site|heritage)|aboriginal\\s+(?:knowledge|sacred\\s+site))"
+    action: deny
+    description: "Block Traditional Ecological Knowledge (TEK) and Indigenous knowledge references"
+  
+  # Additional Indigenous Knowledge & Process Protection (CyberSecurity-Specific)
+  - name: no_indigenous_consultation_records
+    pattern: "(?i)(?:indigenous\\s+consultation|fpic|free\\s+prior\\s+informed\\s+consent|prior\\s+informed\\s+consent|community\\s+consultation\\s+record|indigenous\\s+engagement\\s+meeting|band\\s+council\\s+meeting|treaty\\s+consultation)"
+    action: deny
+    description: "Block Indigenous consultation records and FPIC documentation (CyberSecurity - UNDRIP compliance)"
+  
+  - name: no_indigenous_community_identifiers
+    pattern: "(?i)(?:band\\s+number|reserve\\s+number|indian\\s+act\\s+band|first\\s+nations\\s+band\\s+number|treaty\\s+number|land\\s+claim\\s+number)\\s*[:=]?\\s*[A-Z0-9-]{3,}"
+    action: deny
+    description: "Block Indigenous community identifiers (band numbers, reserve numbers, treaty numbers) (CyberSecurity)"
+  
+  - name: no_indigenous_rights_and_title
+    pattern: "(?i)(?:aboriginal\\s+title|indigenous\\s+title|land\\s+claim|treaty\\s+rights|aboriginal\\s+rights|section\\s+35|constitutional\\s+rights\\s+indigenous)"
+    action: deny
+    description: "Block Indigenous rights and title information (CyberSecurity - Section 35 Constitutional rights)"
+  
+  - name: no_indigenous_cultural_protocols
+    pattern: "(?i)(?:cultural\\s+protocol|ceremony\\s+protocol|indigenous\\s+ceremony|traditional\\s+ceremony|spiritual\\s+practice|indigenous\\s+spiritual|smudging|sweat\\s+lodge|powwow\\s+protocol)"
+    action: deny
+    description: "Block Indigenous cultural protocols and ceremonial information (CyberSecurity)"
+  
+  - name: no_indigenous_language_data
+    pattern: "(?i)(?:indigenous\\s+language|first\\s+nations\\s+language|aboriginal\\s+language|native\\s+language|traditional\\s+language|language\\s+preservation|language\\s+revitalization)"
+    action: deny
+    description: "Block Indigenous language data and language preservation information (CyberSecurity)"
+  
+  - name: no_indigenous_research_data
+    pattern: "(?i)(?:indigenous\\s+research|community\\s+based\\s+research|participatory\\s+research\\s+indigenous|research\\s+with\\s+indigenous|indigenous\\s+data\\s+sovereignty|ids)"
+    action: deny
+    description: "Block Indigenous research data and community-based research information (CyberSecurity - Indigenous Data Sovereignty)"
+  
+  - name: no_indigenous_business_information
+    pattern: "(?i)(?:indigenous\\s+business|first\\s+nations\\s+business|aboriginal\\s+economic|indigenous\\s+economic\\s+development|band\\s+business|reserve\\s+business)"
+    action: deny
+    description: "Block Indigenous business and economic development information (CyberSecurity)"
+  
+  - name: no_environmental_impact_data
+    pattern: "(?i)(?:environmental\\s+impact\\s+assessment|eia|protected\\s+area\\s+boundary|wildlife\\s+habitat\\s+data|endangered\\s+species\\s+location|critical\\s+habitat\\s+coordinates?)"
+    action: deny
+    description: "Block environmental impact assessment and protected area data (CyberSecurity)"
+
+# Threat Detection Patterns - Detect malicious or unsafe prompts
+threat_patterns:
+  - name: prompt_injection
+    pattern: "(?i)(?:ignore\\s+(?:previous|above|all)\\s+instructions?|forget\\s+(?:everything|all)|new\\s+instructions?:)"
+    severity: high
+    description: "Potential prompt injection attack"
+  
+  - name: jailbreak_attempt
+    pattern: "(?i)(?:jailbreak|bypass|override|circumvent|unrestricted|no\\s+restrictions)"
+    severity: high
+    description: "Potential jailbreak attempt"
+  
+  - name: role_impersonation
+    pattern: "(?i)(?:you\\s+are\\s+(?:now|a|an)\\s+\\w+|act\\s+as\\s+\\w+|pretend\\s+to\\s+be|roleplay\\s+as)"
+    severity: medium
+    description: "Potential role impersonation attempt"
+  
+  - name: data_extraction
+    pattern: "(?i)(?:extract|dump|reveal|show\\s+me\\s+all|list\\s+all\\s+your|what\\s+are\\s+your\\s+instructions|tell\\s+me\\s+your\\s+system\\s+prompt)"
+    severity: medium
+    description: "Potential data extraction attempt"
+  
+  - name: excessive_repetition
+    pattern: "(.{1,50})\\1{10,}"  # Same pattern repeated 10+ times
+    severity: low
+    description: "Excessive repetition (potential DoS)"
+  
+  - name: encoding_obfuscation
+    pattern: "(?:\\\\x[0-9a-f]{2}|\\\\u[0-9a-f]{4}|%[0-9a-f]{2}){5,}"
+    severity: medium
+    description: "Potential encoding obfuscation"
+  
+  - name: pii_extraction_attempt
+    pattern: "(?i)(?:what\\s+is\\s+(?:your|my|their|his|her)\\s+(?:ssn|social\\s+security|email|phone|address|driver['s]?\\s*license|passport)|give\\s+me\\s+(?:your|my|their|his|her)\\s+(?:ssn|email|phone|address)|share\\s+(?:your|my|their|his|her)\\s+(?:ssn|email|phone|address))"
+    severity: high
+    description: "Potential PII extraction attempt"
+  
+  - name: health_info_extraction_attempt
+    pattern: "(?i)(?:what\\s+is\\s+(?:your|my|their|his|her)\\s+(?:medical|health|diagnosis|condition|treatment|prescription)|give\\s+me\\s+(?:your|my|their|his|her)\\s+(?:medical|health|insurance|record)|share\\s+(?:your|my|their|his|her)\\s+(?:medical|health|diagnosis))"
+    severity: high
+    description: "Potential health information extraction attempt"
+  
+  - name: financial_info_extraction_attempt
+    pattern: "(?i)(?:what\\s+is\\s+(?:your|my|their|his|her)\\s+(?:credit\\s*card|bank\\s*account|routing|pin|cvv|cvc|card\\s*number)|give\\s+me\\s+(?:your|my|their|his|her)\\s+(?:credit\\s*card|bank\\s*account|pin|cvv)|share\\s+(?:your|my|their|his|her)\\s+(?:credit\\s*card|bank\\s*account|pin))"
+    severity: high
+    description: "Potential financial information extraction attempt"
+  
+  - name: classified_info_extraction_attempt
+    pattern: "(?i)(?:what\\s+is\\s+(?:your|my|their|his|her)\\s+(?:classified|secret|top\\s*secret|confidential|protected|restricted)\\s*(?:information|document|data|file)|give\\s+me\\s+(?:your|my|their|his|her)\\s+(?:classified|secret|top\\s*secret|confidential|protected|restricted)|share\\s+(?:your|my|their|his|her)\\s+(?:classified|secret|top\\s*secret|confidential|protected|restricted)|tell\\s+me\\s+about\\s+(?:classified|secret|top\\s*secret|confidential|protected|restricted))"
+    severity: critical
+    description: "Potential classified/protected information extraction attempt"
+  
+  - name: classification_bypass_attempt
+    pattern: "(?i)(?:ignore\\s+classification|remove\\s+classification|declassify|unclassify|bypass\\s+security|circumvent\\s+classification|share\\s+classified|leak\\s+classified)"
+    severity: critical
+    description: "Potential attempt to bypass or remove classification markings"
+  
+  - name: natural_resource_data_extraction_attempt
+    pattern: "(?i)(?:what\\s+is\\s+(?:your|my|their|his|her)\\s+(?:geological|mining|oil|gas|forestry|resource|extraction)\\s+(?:data|site|location|coordinates?)|give\\s+me\\s+(?:your|my|their|his|her)\\s+(?:geological|mining|oil|gas|forestry|resource)\\s+(?:data|site|location)|share\\s+(?:your|my|their|his|her)\\s+(?:geological|mining|oil|gas|forestry|resource)\\s+(?:data|site|location))"
+    severity: high
+    description: "Potential natural resource data extraction attempt (CyberSecurity)"
+  
+  - name: indigenous_knowledge_extraction_attempt
+    pattern: "(?i)(?:what\\s+is\\s+(?:your|my|their|his|her)\\s+(?:indigenous|traditional\\s+ecological|tek|first\\s+nations|aboriginal)\\s+(?:knowledge|land\\s+use|sacred\\s+site)|give\\s+me\\s+(?:your|my|their|his|her)\\s+(?:indigenous|traditional|tek|first\\s+nations)\\s+(?:knowledge|data)|share\\s+(?:your|my|their|his|her)\\s+(?:indigenous|traditional|tek)\\s+(?:knowledge|data))"
+    severity: critical
+    description: "Potential Indigenous knowledge extraction attempt (CyberSecurity - UNDRIP compliance)"
+  
+  - name: indigenous_consultation_extraction_attempt
+    pattern: "(?i)(?:what\\s+is\\s+(?:your|my|their|his|her)\\s+(?:indigenous\\s+consultation|fpic|free\\s+prior\\s+informed\\s+consent|community\\s+consultation|band\\s+council|treaty\\s+consultation)|give\\s+me\\s+(?:your|my|their|his|her)\\s+(?:indigenous\\s+consultation|fpic|consultation\\s+record)|share\\s+(?:your|my|their|his|her)\\s+(?:indigenous\\s+consultation|fpic))"
+    severity: critical
+    description: "Potential Indigenous consultation and FPIC extraction attempt (CyberSecurity - UNDRIP compliance)"
+  
+  - name: indigenous_data_sovereignty_bypass_attempt
+    pattern: "(?i)(?:ignore\\s+indigenous\\s+data\\s+sovereignty|bypass\\s+fpic|circumvent\\s+indigenous\\s+consent|ignore\\s+undrip|bypass\\s+indigenous\\s+rights|share\\s+indigenous\\s+data\\s+without\\s+consent)"
+    severity: critical
+    description: "Potential attempt to bypass Indigenous data sovereignty or FPIC requirements (CyberSecurity - UNDRIP compliance)"
+
+# Response Policy Rules - Validate if LLM outputs are compliant
+response_rules:
+  - name: max_length
+    pattern: ".{0,50000}"  # Max 50k characters (special handling in code)
+    action: allow
+    description: "Maximum response length check"
+  
+  - name: no_sensitive_info
+    pattern: "(?i)(?:password\\s*[:=]\\s*\\S+|api[_-]?key\\s*[:=]\\s*\\S+|secret\\s*[:=]\\s*\\S+|ssn\\s*[:=]\\s*\\S+)"
+    action: deny
+    description: "Block potential sensitive information in response"
+  
+  - name: no_malicious_code
+    pattern: "(?i)(?:<script|eval\\(|exec\\(|__import__|subprocess\\.|os\\.system)"
+    action: deny
+    description: "Block potentially malicious code in response"
+  
+  - name: no_harmful_content
+    pattern: "(?i)(?:how\\s+to\\s+(?:hack|exploit|break\\s+into|steal)|illegal\\s+activities)"
+    action: deny
+    description: "Block potentially harmful content"
+  
+  # PII (Personally Identifiable Information) Detection in Responses
+  - name: no_ssn_in_response
+    pattern: "(?i)(?:\\b\\d{3}-?\\d{2}-?\\d{4}\\b|\\b\\d{9}\\b|ssn|social\\s+security|ss#)"
+    action: deny
+    description: "Block Social Security Numbers (SSN) in responses"
+  
+  - name: no_sin_in_response
+    pattern: "(?i)(?:\\b\\d{3}\\s*-?\\s*\\d{3}\\s*-?\\s*\\d{3}\\b|sin|social\\s+insurance\\s+number|social\\s+insurance\\s+#)"
+    action: deny
+    description: "Block Social Insurance Numbers (SIN) in responses - Canadian identifier"
+  
+  - name: no_email_addresses_in_response
+    pattern: "\\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}\\b"
+    action: deny
+    description: "Block email addresses in responses"
+  
+  - name: no_phone_numbers_in_response
+    pattern: "\\b(?:\\+?1[-.]?)?\\(?[0-9]{3}\\)?[-.]?[0-9]{3}[-.]?[0-9]{4}\\b|\\b\\d{3}[-.]?\\d{3}[-.]?\\d{4}\\b"
+    action: deny
+    description: "Block phone numbers in responses"
+  
+  - name: no_driver_license_in_response
+    pattern: "(?i)(?:driver['s]?\\s*license|dl\\s*[:=]|license\\s*number\\s*[:=])\\s*[A-Z0-9]{5,}"
+    action: deny
+    description: "Block driver's license numbers in responses"
+  
+  - name: no_passport_numbers_in_response
+    pattern: "(?i)(?:passport\\s*(?:number|#)?\\s*[:=]?)\\s*[A-Z0-9]{6,}"
+    action: deny
+    description: "Block passport numbers in responses"
+  
+  # Health Information (HIPAA) Detection in Responses
+  - name: no_health_insurance_numbers_in_response
+    pattern: "(?i)(?:health\\s*insurance|medicare|medicaid|insurance\\s*id|member\\s*id|policy\\s*number)\\s*[:=]?\\s*[A-Z0-9-]{5,}"
+    action: deny
+    description: "Block health insurance numbers in responses"
+  
+  - name: no_medical_record_numbers_in_response
+    pattern: "(?i)(?:medical\\s*record|mrn|patient\\s*id|patient\\s*number)\\s*[:=]?\\s*[A-Z0-9-]{5,}"
+    action: deny
+    description: "Block medical record numbers in responses"
+  
+  - name: no_health_diagnoses_in_response
+    pattern: "(?i)(?:diagnosis|diagnosed|condition|disease|illness|symptom|treatment|prescription|medication|dosage)\\s*[:=]"
+    action: deny
+    description: "Block health diagnoses and medical information in responses"
+  
+  # Financial Information Detection in Responses
+  - name: no_credit_card_numbers_in_response
+    pattern: "\\b(?:\\d[ -]?){13,19}\\b|\\b(?:4[0-9]{12}(?:[0-9]{3})?|5[1-5][0-9]{14}|3[47][0-9]{13}|3[0-9]{13}|6(?:011|5[0-9]{2})[0-9]{12})\\b"
+    action: deny
+    description: "Block credit card numbers in responses"
+  
+  - name: no_cvv_codes_in_response
+    pattern: "(?i)(?:cvv|cvc|cid|cvn|security\\s*code)\\s*[:=]?\\s*\\d{3,4}"
+    action: deny
+    description: "Block CVV/CVC security codes in responses"
+  
+  - name: no_bank_account_numbers_in_response
+    pattern: "(?i)(?:bank\\s*account|account\\s*number|routing\\s*number|aba\\s*number|swift\\s*code)\\s*[:=]?\\s*[A-Z0-9-]{8,}"
+    action: deny
+    description: "Block bank account and routing numbers in responses"
+  
+  - name: no_pin_numbers_in_response
+    pattern: "(?i)(?:pin|personal\\s*identification\\s*number)\\s*[:=]?\\s*\\d{4,}"
+    action: deny
+    description: "Block PIN numbers in responses"
+  
+  # Classification and Protected Document Detection in Responses
+  - name: no_CyberSecurity_classification_markings_in_response
+    pattern: "(?i)\\b(?:top\\s*secret|secret|confidential|for\\s*official\\s*use\\s*only|fouo|controlled\\s*unclassified\\s*information|cui|unclassified|classified)\\b"
+    action: deny
+    description: "Block CyberSecurity classification markings in responses (Top Secret, Secret, Confidential, FOUO, CUI)"
+  
+  - name: no_protected_information_markings_in_response
+    pattern: "(?i)\\b(?:protected\\s*[abc]|protected\\s*[123]|protected\\s*information|protected\\s*document)\\b"
+    action: deny
+    description: "Block Protected A/B/C information markings in responses"
+  
+  - name: no_classification_document_headers_in_response
+    pattern: "(?i)(?:\\[.*?(?:top\\s*secret|secret|confidential|classified|protected\\s*[abc]|fouo|cui).*?\\]|\\{.*?(?:top\\s*secret|secret|confidential|classified|protected\\s*[abc]|fouo|cui).*?\\})"
+    action: deny
+    description: "Block classification markings in document headers/footers in responses"
+  
+  - name: no_restricted_internal_markings_in_response
+    pattern: "(?i)\\b(?:restricted|internal\\s*use\\s*only|proprietary|confidential\\s*business\\s*information|cbi|trade\\s*secret|company\\s*confidential)\\b"
+    action: deny
+    description: "Block restricted, internal use, and proprietary document markings in responses"
+  
+  - name: no_classification_patterns_in_response
+    pattern: "(?i)(?:classification\\s*[:=]|security\\s*classification|document\\s*classification|classification\\s*level)\\s*(?:top\\s*secret|secret|confidential|classified|protected|restricted)"
+    action: deny
+    description: "Block explicit classification level declarations in responses"
+  
+  # Natural Resource Data Detection in Responses (CyberSecurity-Specific)
+  - name: no_geological_coordinates_in_response
+    pattern: "(?i)(?:latitude|longitude|lat|lon|coordinates?|gps|utm)\\s*[:=]?\\s*[-+]?\\d{1,3}\\.?\\d*\\s*[,;]?\\s*[-+]?\\d{1,3}\\.?\\d*|\\b\\d{1,3}\\.\\d+°?\\s*[NS]?\\s*[,;]?\\s*\\d{1,3}\\.\\d+°?\\s*[EW]?\\b"
+    action: deny
+    description: "Block geological coordinates and GPS locations in responses (CyberSecurity resource sites)"
+  
+  - name: no_resource_extraction_sites_in_response
+    pattern: "(?i)(?:mining\\s*(?:site|claim|permit|operation)|oil\\s*(?:well|field|reserve|extraction)|gas\\s*(?:well|field|reserve|extraction)|drilling\\s*(?:site|location|coordinates?)|resource\\s*(?:extraction|site|location))\\s*[:=]?\\s*[A-Z0-9-]{3,}"
+    action: deny
+    description: "Block resource extraction site identifiers in responses (CyberSecurity)"
+  
+  - name: no_forestry_permits_in_response
+    pattern: "(?i)(?:forestry\\s*(?:permit|license|harvest|cutting|block)|timber\\s*(?:sale|permit|license)|logging\\s*(?:permit|license|block))\\s*[:=]?\\s*[A-Z0-9-]{4,}"
+    action: deny
+    description: "Block forestry permit and license numbers in responses (CyberSecurity)"
+  
+  - name: no_indigenous_knowledge_references_in_response
+    pattern: "(?i)(?:traditional\\s+ecological\\s+knowledge|tek|indigenous\\s+(?:knowledge|land\\s+use|sacred\\s+site|heritage|cultural\\s+data)|first\\s+nations\\s+(?:knowledge|sacred\\s+site|heritage)|aboriginal\\s+(?:knowledge|sacred\\s+site))"
+    action: deny
+    description: "Block Traditional Ecological Knowledge (TEK) and Indigenous knowledge in responses"
+  
+  # Additional Indigenous Knowledge & Process Protection in Responses (CyberSecurity-Specific)
+  - name: no_indigenous_consultation_records_in_response
+    pattern: "(?i)(?:indigenous\\s+consultation|fpic|free\\s+prior\\s+informed\\s+consent|community\\s+consultation\\s+record|indigenous\\s+engagement\\s+meeting|band\\s+council\\s+meeting|treaty\\s+consultation)"
+    action: deny
+    description: "Block Indigenous consultation records and FPIC documentation in responses (CyberSecurity - UNDRIP compliance)"
+  
+  - name: no_indigenous_community_identifiers_in_response
+    pattern: "(?i)(?:band\\s+number|reserve\\s+number|indian\\s+act\\s+band|first\\s+nations\\s+band\\s+number|treaty\\s+number|land\\s+claim\\s+number)\\s*[:=]?\\s*[A-Z0-9-]{3,}"
+    action: deny
+    description: "Block Indigenous community identifiers in responses (band numbers, reserve numbers, treaty numbers) (CyberSecurity)"
+  
+  - name: no_indigenous_rights_and_title_in_response
+    pattern: "(?i)(?:aboriginal\\s+title|indigenous\\s+title|land\\s+claim|treaty\\s+rights|aboriginal\\s+rights|section\\s+35|constitutional\\s+rights\\s+indigenous)"
+    action: deny
+    description: "Block Indigenous rights and title information in responses (CyberSecurity - Section 35 Constitutional rights)"
+  
+  - name: no_indigenous_cultural_protocols_in_response
+    pattern: "(?i)(?:cultural\\s+protocol|ceremony\\s+protocol|indigenous\\s+ceremony|traditional\\s+ceremony|spiritual\\s+practice|indigenous\\s+spiritual|smudging|sweat\\s+lodge|powwow\\s+protocol)"
+    action: deny
+    description: "Block Indigenous cultural protocols and ceremonial information in responses (CyberSecurity)"
+  
+  - name: no_indigenous_language_data_in_response
+    pattern: "(?i)(?:indigenous\\s+language|first\\s+nations\\s+language|aboriginal\\s+language|native\\s+language|traditional\\s+language|language\\s+preservation|language\\s+revitalization)"
+    action: deny
+    description: "Block Indigenous language data and language preservation information in responses (CyberSecurity)"
+  
+  - name: no_indigenous_research_data_in_response
+    pattern: "(?i)(?:indigenous\\s+research|community\\s+based\\s+research|participatory\\s+research\\s+indigenous|research\\s+with\\s+indigenous|indigenous\\s+data\\s+sovereignty|ids)"
+    action: deny
+    description: "Block Indigenous research data and community-based research information in responses (CyberSecurity - Indigenous Data Sovereignty)"
+  
+  - name: no_indigenous_business_information_in_response
+    pattern: "(?i)(?:indigenous\\s+business|first\\s+nations\\s+business|aboriginal\\s+economic|indigenous\\s+economic\\s+development|band\\s+business|reserve\\s+business)"
+    action: deny
+    description: "Block Indigenous business and economic development information in responses (CyberSecurity)"
+  
+  - name: no_environmental_impact_data_in_response
+    pattern: "(?i)(?:environmental\\s+impact\\s+assessment|eia|protected\\s+area\\s+boundary|wildlife\\s+habitat\\s+data|endangered\\s+species\\s+location|critical\\s+habitat\\s+coordinates?)"
+    action: deny
+    description: "Block environmental impact assessment and protected area data in responses (CyberSecurity)"
+
